@@ -9,7 +9,9 @@ from textual.binding import Binding, BindingType
 from textual.widgets import DirectoryTree
 from textual.widgets._tree import TreeNode
 
+from cheznav import chezmoi
 from cheznav.chezmoi import ManagedEntry
+from cheznav.widgets.confirm import AddFlagsScreen, ConfirmScreen
 
 
 class HomeTree(DirectoryTree):
@@ -28,6 +30,61 @@ class HomeTree(DirectoryTree):
     def action_toggle_node(self) -> None:
         if self.cursor_node:
             self.cursor_node.toggle()
+
+    def action_home_toggle(self) -> None:
+        self.action_toggle_node()
+
+    def action_home_add(self) -> None:
+        path = self.cursor_path
+        if path is None:
+            self.app.notify("Select a file or directory first", severity="warning")
+            return
+        is_dir = path.is_dir()
+
+        def on_flags(flags: dict[str, bool] | None) -> None:
+            if flags is None:
+                return
+            target = str(path)
+            flag_parts = [f"--{k}" for k, v in flags.items() if v]
+            cmd = chezmoi.cmd_str("add", *flag_parts, target)
+
+            def on_confirm(confirmed: bool | None) -> None:
+                if confirmed:
+                    self.app.run_and_refresh(chezmoi.add(target, **flags))
+
+            self.app.push_screen(ConfirmScreen("Add", cmd), on_confirm)
+
+        self.app.push_screen(AddFlagsScreen(f"Add {path.name}", is_dir=is_dir), on_flags)
+
+    async def action_home_re_add(self) -> None:
+        path = self.selected_path
+        if path is None:
+            self.app.notify("Select a managed file first", severity="warning")
+            return
+        target = str(path)
+        cmd = chezmoi.cmd_str("re-add", target)
+
+        def on_confirm(confirmed: bool | None) -> None:
+            if confirmed:
+                self.app.run_and_refresh(chezmoi.re_add(target))
+
+        self.app.push_screen(ConfirmScreen("Re-add file", cmd), on_confirm)
+
+    def action_home_edit_source(self) -> None:
+        path = self.selected_path
+        if path is None:
+            return
+        entry = self.managed_entries.get(path)
+        if entry is None:
+            self.app.notify("Not a managed file", severity="warning")
+            return
+        self.app.run_edit_path(entry.source_absolute)
+
+    def action_home_edit_local(self) -> None:
+        path = self.selected_path
+        if path is None:
+            return
+        self.app.run_edit_path(path)
 
     DEFAULT_CSS = """
     HomeTree {
@@ -48,6 +105,21 @@ class HomeTree(DirectoryTree):
     def _theme_color(self, name: str) -> str:
         theme = self.app.current_theme
         return getattr(theme, name, name) if theme else name
+
+    @property
+    def cursor_path(self) -> Path | None:
+        """Path of the cursor node, whether file or directory."""
+        if self.cursor_node and self.cursor_node.data:
+            return self.cursor_node.data.path
+        return None
+
+    @property
+    def selected_path(self) -> Path | None:
+        """Path of the cursor node, but only if it's a file."""
+        path = self.cursor_path
+        if path is not None and path.is_file():
+            return path
+        return None
 
     def __init__(self, **kwargs) -> None:
         super().__init__(Path.home(), **kwargs)
