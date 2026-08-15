@@ -7,7 +7,9 @@ from rich.text import Text
 from textual.binding import Binding, BindingType
 from textual.widgets import Tree
 
+from cheznav import chezmoi
 from cheznav.chezmoi import ManagedEntry
+from cheznav.widgets.confirm import ConfirmScreen
 
 
 @dataclass
@@ -39,6 +41,80 @@ class ManagedTree(Tree):
         if self.cursor_node:
             self.cursor_node.toggle()
 
+    def action_managed_toggle(self) -> None:
+        self.action_toggle_node()
+
+    async def action_managed_apply(self) -> None:
+        node = self.cursor_node
+
+        if node and isinstance(node.data, ExternalRoot):
+            ext = node.data
+            target = str(Path.home() / ext.target_path)
+            cmd = chezmoi.cmd_str("apply", "--force", target)
+
+            def on_ext_confirm(confirmed: bool | None) -> None:
+                if confirmed:
+                    self.app.run_and_refresh(chezmoi.apply(target))
+
+            self.app.push_screen(ConfirmScreen(f"Apply external ({ext.diff_count} outdated)", cmd), on_ext_confirm)
+            return
+
+        entry = self.selected_entry
+        if entry is None:
+            self.app.notify("Select a managed file first", severity="warning")
+            return
+        target = str(entry.target_absolute)
+        cmd = chezmoi.cmd_str("apply", "--force", target)
+
+        def on_confirm(confirmed: bool | None) -> None:
+            if confirmed:
+                self.app.run_and_refresh(chezmoi.apply(target))
+
+        self.app.push_screen(ConfirmScreen("Apply file", cmd), on_confirm)
+
+    def action_managed_edit(self) -> None:
+        node = self.cursor_node
+        if node and isinstance(node.data, Path):
+            self.app.run_edit_path(node.data)
+            return
+        entry = self.selected_entry
+        if entry is None:
+            self.app.notify("Select a managed file first", severity="warning")
+            return
+        self.app.run_edit_path(entry.source_absolute)
+
+    def action_managed_edit_local(self) -> None:
+        entry = self.selected_entry
+        if entry is None:
+            self.app.notify("Select a managed file first", severity="warning")
+            return
+        self.app.run_edit_path(entry.target_absolute)
+
+    async def action_preview_template(self) -> None:
+        """Preview a template file rendered with current machine data."""
+        source_path = None
+
+        entry = self.selected_entry
+        if entry and entry.is_template:
+            source_path = str(entry.source_absolute)
+        else:
+            node = self.cursor_node
+            if node and isinstance(node.data, Path) and node.data.name.endswith(".tmpl"):
+                source_path = str(node.data)
+
+        if source_path is None:
+            self.app.notify("Select a template file", severity="warning")
+            return
+        try:
+            content = await chezmoi.execute_template(source_path)
+        except chezmoi.ChezmoiError as exc:
+            self.app.notify(f"Template error: {exc}", severity="error")
+            return
+        if not content.strip():
+            self.app.notify("Template produced empty output", severity="warning")
+            return
+        self.app.show_content(content)
+
     DEFAULT_CSS = """
     ManagedTree {
         height: 100%;
@@ -57,6 +133,13 @@ class ManagedTree(Tree):
     def _theme_color(self, name: str) -> str:
         theme = self.app.current_theme
         return getattr(theme, name, name) if theme else name
+
+    @property
+    def selected_entry(self) -> ManagedEntry | None:
+        """The ManagedEntry at the cursor, if any."""
+        if self.cursor_node and isinstance(self.cursor_node.data, ManagedEntry):
+            return self.cursor_node.data
+        return None
 
     def _get_expanded_paths(self, node=None) -> set[str]:
         """Collect path keys of all expanded directory nodes."""

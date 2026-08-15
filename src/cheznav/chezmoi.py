@@ -79,6 +79,11 @@ def command_prefix() -> list[str]:
     return prefix
 
 
+def cmd_str(*args: str) -> str:
+    """Render a chezmoi invocation as a human-readable string, for confirmation dialogs."""
+    return " ".join([*command_prefix(), *args])
+
+
 async def _run(args: list[str]) -> tuple[str, str, int]:
     if _dry_run and args and args[0] in _MUTATING_COMMANDS:
         args = ["-n", *args]

@@ -4,8 +4,10 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from cheznav import chezmoi
 from cheznav.chezmoi import (
     _parse_attributes,
+    cmd_str,
     command_prefix,
     git_ahead_behind,
     git_status_porcelain,
@@ -173,3 +175,16 @@ class TestSourcePathCache:
             third = await source_path()
             assert str(third) == "/source/work"
             assert mock_run.await_count == expected_calls_after_config_change
+
+
+class TestCmdStr:
+    def teardown_method(self):
+        set_config_path(None)
+
+    def test_cmd_str_joins_prefix_and_args(self):
+        with patch.object(chezmoi, "command_prefix", return_value=["chezmoi"]):
+            assert cmd_str("add", "--recursive", "/home/test/.bashrc") == "chezmoi add --recursive /home/test/.bashrc"
+
+    def test_cmd_str_includes_config_flag(self):
+        with patch.object(chezmoi, "command_prefix", return_value=["chezmoi", "--config", "/tmp/cfg.toml"]):
+            assert cmd_str("apply") == "chezmoi --config /tmp/cfg.toml apply"

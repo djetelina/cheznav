@@ -21,7 +21,6 @@ from cheznav.info import print_info
 from cheznav.utils import is_binary, is_binary_content
 from cheznav.widgets import (
     ActionMenu,
-    AddFlagsScreen,
     ChattrScreen,
     CommandPalette,
     ConfirmScreen,
@@ -215,8 +214,32 @@ class CheznavApp(App):
         return self.query_one(ManagedTree).has_focus
 
     def _home_managed_file_selected(self) -> bool:
-        path = self._get_home_selected_path()
+        path = self.query_one(HomeTree).selected_path
         return path is not None and path in self.query_one(HomeTree).managed_paths
+
+    async def _dispatch_pane_action(self, action: str) -> None:
+        """Run an action, routing to the widget that now owns it (HomeTree/ManagedTree),
+        falling through to the App for actions that stayed there.
+
+        `self.run_action(action)` resolves `action_*` methods against the App itself, not
+        the focused widget — it does not bubble. Widget-owned actions must be dispatched via
+        that widget's own run_action(), which uses the widget as the default namespace.
+
+        Both branches check `hasattr` rather than relying on a name prefix: `preview_template`
+        lives on ManagedTree without a `managed_` prefix, and several managed_* actions
+        (diff/ignore/forget/destroy/chattr) still live on CheznavApp. Widget.run_action()
+        does not bubble to the app when the widget lacks the method, so routing an action
+        the widget doesn't own would silently no-op it instead of falling through.
+        """
+        home_tree = self.query_one(HomeTree)
+        if hasattr(home_tree, f"action_{action}"):
+            await home_tree.run_action(action)
+            return
+        managed_tree = self.query_one(ManagedTree)
+        if hasattr(managed_tree, f"action_{action}"):
+            await managed_tree.run_action(action)
+        else:
+            await self.run_action(action)
 
     def action_switch_pane_left(self) -> None:
         if self.query_one(ManagedTree).has_focus:
@@ -232,7 +255,7 @@ class CheznavApp(App):
         if self._home_focused():
             home = self.query_one(HomeTree)
             node = home.cursor_node
-            path = node.data.path if node and node.data else None
+            path = home.cursor_path
             is_dir = path is not None and path.is_dir()
             is_expanded = node.is_expanded if node else False
             is_managed = path is not None and not is_dir and path in home.managed_paths
@@ -256,7 +279,7 @@ class CheznavApp(App):
 
         async def on_action(action: str | None) -> None:
             if action:
-                await self.run_action(action)
+                await self._dispatch_pane_action(action)
 
         self.push_screen(ActionMenu(title, actions), on_action)
 
@@ -271,20 +294,20 @@ class CheznavApp(App):
 
     async def action_shortcut_a(self) -> None:
         if self._home_focused():
-            path = self._get_home_cursor_path()
+            path = self.query_one(HomeTree).cursor_path
             if path and path.is_file() and self._home_managed_file_selected():
-                await self.run_action("home_re_add")
+                await self._dispatch_pane_action("home_re_add")
             else:
-                await self.run_action("home_add")
+                await self._dispatch_pane_action("home_add")
         elif self._managed_focused():
-            await self.run_action("managed_apply")
+            await self._dispatch_pane_action("managed_apply")
 
     async def action_shortcut_e(self) -> None:
         if self._home_focused():
             if self._home_managed_file_selected():
-                await self.run_action("home_edit_local")
+                await self._dispatch_pane_action("home_edit_local")
         elif self._managed_focused():
-            await self.run_action("managed_edit")
+            await self._dispatch_pane_action("managed_edit")
 
     async def action_shortcut_d(self) -> None:
         entry = self._resolve_entry()
@@ -292,17 +315,17 @@ class CheznavApp(App):
             return
         if self._managed_focused():
             if entry.target_relative in self.query_one(ManagedTree).diff_paths:
-                await self.run_action("managed_diff")
+                await self._dispatch_pane_action("managed_diff")
         elif self._home_managed_file_selected():
-            await self.run_action("managed_diff")
+            await self._dispatch_pane_action("managed_diff")
 
     async def action_shortcut_i(self) -> None:
         if self._managed_focused() or self._home_managed_file_selected():
-            await self.run_action("managed_ignore")
+            await self._dispatch_pane_action("managed_ignore")
 
     async def action_shortcut_x(self) -> None:
         if self._managed_focused() or self._home_managed_file_selected():
-            await self.run_action("managed_forget")
+            await self._dispatch_pane_action("managed_forget")
 
     async def action_cmd_update(self) -> None:
         self.notify("Updating (pull + apply)...")
@@ -332,7 +355,7 @@ class CheznavApp(App):
             content = json.dumps(parsed, indent=2)
         except json.JSONDecodeError:
             pass
-        self._show_content(content)
+        self.show_content(content)
 
     async def action_cmd_dump_config(self) -> None:
         stdout, stderr, rc = await chezmoi.dump_config()
@@ -340,34 +363,7 @@ class CheznavApp(App):
         if not content.strip():
             self.notify("No config data", severity="warning")
             return
-        self._show_content(content)
-
-    async def action_preview_template(self) -> None:
-        """Preview a template file rendered with current machine data."""
-        source_path = None
-
-        entry = self._get_managed_selected_entry()
-        if entry and entry.is_template:
-            source_path = str(entry.source_absolute)
-        else:
-            # Check for metafile
-            managed = self.query_one(ManagedTree)
-            node = managed.cursor_node
-            if node and isinstance(node.data, Path) and node.data.name.endswith(".tmpl"):
-                source_path = str(node.data)
-
-        if source_path is None:
-            self.notify("Select a template file", severity="warning")
-            return
-        try:
-            content = await chezmoi.execute_template(source_path)
-        except chezmoi.ChezmoiError as exc:
-            self.notify(f"Template error: {exc}", severity="error")
-            return
-        if not content.strip():
-            self.notify("Template produced empty output", severity="warning")
-            return
-        self._show_content(content)
+        self.show_content(content)
 
     async def action_cmd_doctor(self) -> None:
         stdout, stderr, _rc = await chezmoi.doctor()
@@ -375,7 +371,7 @@ class CheznavApp(App):
         if not content:
             self.notify("No output from doctor", severity="warning")
             return
-        self._show_content(content)
+        self.show_content(content)
 
     def action_help(self) -> None:
         self.push_screen(HelpScreen())
@@ -420,7 +416,7 @@ class CheznavApp(App):
         self.refresh_bindings()
         # Mirror highlight in managed tree
         managed_tree = self.query_one(ManagedTree)
-        path = self._get_home_selected_path()
+        path = self.query_one(HomeTree).selected_path
         if path and path in self.query_one(HomeTree).managed_paths:
             managed_tree.set_mirror(path)
         else:
@@ -433,7 +429,7 @@ class CheznavApp(App):
         self.refresh_bindings()
         # Mirror highlight in home tree
         home_tree = self.query_one(HomeTree)
-        entry = self._get_managed_selected_entry()
+        entry = self.query_one(ManagedTree).selected_entry
         if entry:
             await home_tree.set_mirror(entry.target_absolute)
         else:
@@ -441,36 +437,11 @@ class CheznavApp(App):
 
     # --- Helpers to get selected items ---
 
-    def _get_home_selected_path(self) -> Path | None:
-        home = self.query_one(HomeTree)
-        if home.cursor_node and home.cursor_node.data:
-            path = home.cursor_node.data.path
-            if path.is_file():
-                return path
-        return None
-
-    def _get_home_cursor_path(self) -> Path | None:
-        """Get the path of the cursor node, whether file or directory."""
-        home = self.query_one(HomeTree)
-        if home.cursor_node and home.cursor_node.data:
-            return home.cursor_node.data.path
-        return None
-
-    def _get_managed_selected_entry(self) -> ManagedEntry | None:
-        managed = self.query_one(ManagedTree)
-        if managed.cursor_node and isinstance(managed.cursor_node.data, ManagedEntry):
-            return managed.cursor_node.data
-        return None
-
-    @staticmethod
-    def _chezmoi_cmd(*args: str) -> str:
-        return " ".join([*chezmoi.command_prefix(), *args])
-
     def _resolve_entry(self) -> ManagedEntry | None:
         """Get the selected ManagedEntry, checking managed tree first then home tree."""
-        entry = self._get_managed_selected_entry()
+        entry = self.query_one(ManagedTree).selected_entry
         if entry is None and self._home_focused():
-            path = self._get_home_selected_path()
+            path = self.query_one(HomeTree).selected_path
             if path:
                 entry = self.query_one(HomeTree).managed_entries.get(path)
         return entry
@@ -483,13 +454,13 @@ class CheznavApp(App):
         elif self._managed_focused():
             await self._view_managed_file()
 
-    def _show_file(self, path: Path) -> None:
+    def show_file(self, path: Path) -> None:
         """Open a file in $PAGER (falls back to 'less')."""
         pager = os.environ.get("PAGER", "less")
         with self.suspend():
             subprocess.run(f"{pager} {path}", shell=True, check=False)
 
-    def _show_content(self, content: str) -> None:
+    def show_content(self, content: str) -> None:
         """Pipe content into $PAGER (falls back to 'less')."""
         pager = os.environ.get("PAGER", "less")
         with self.suspend():
@@ -497,25 +468,25 @@ class CheznavApp(App):
             proc.communicate(input=content.encode())
 
     async def _view_home_file(self) -> None:
-        path = self._get_home_selected_path()
+        path = self.query_one(HomeTree).selected_path
         if path is None:
             return
         if is_binary(path.name) or await asyncio.to_thread(is_binary_content, path):
             self.notify("Cannot view binary file", severity="warning")
             return
-        self._show_file(path)
+        self.show_file(path)
 
     async def _view_managed_file(self) -> None:
         managed = self.query_one(ManagedTree)
         node = managed.cursor_node
         if node and isinstance(node.data, Path):
-            self._show_file(node.data)
+            self.show_file(node.data)
             return
-        entry = self._get_managed_selected_entry()
+        entry = managed.selected_entry
         if entry is None:
             return
         if entry.is_template:
-            self._show_file(entry.source_absolute)
+            self.show_file(entry.source_absolute)
         else:
             try:
                 content = await chezmoi.cat(str(entry.target_absolute))
@@ -525,84 +496,9 @@ class CheznavApp(App):
             if not content.strip():
                 self.notify("No content (file may be encrypted or empty)", severity="warning")
                 return
-            self._show_content(content)
-
-    # --- Home pane actions ---
-
-    def action_home_add(self) -> None:
-        path = self._get_home_cursor_path()
-        if path is None:
-            self.notify("Select a file or directory first", severity="warning")
-            return
-        is_dir = path.is_dir()
-
-        def on_flags(flags: dict[str, bool] | None) -> None:
-            if flags is None:
-                return
-            target = str(path)
-            flag_parts = [f"--{k}" for k, v in flags.items() if v]
-            cmd = self._chezmoi_cmd("add", *flag_parts, target)
-
-            def on_confirm(confirmed: bool | None) -> None:
-                if confirmed:
-                    self._run_and_refresh(chezmoi.add(target, **flags))
-
-            self.push_screen(ConfirmScreen("Add", cmd), on_confirm)
-
-        self.push_screen(AddFlagsScreen(f"Add {path.name}", is_dir=is_dir), on_flags)
+            self.show_content(content)
 
     # --- Managed pane actions ---
-
-    async def action_managed_apply(self) -> None:
-        from cheznav.widgets.managed_tree import ExternalRoot  # noqa: PLC0415
-
-        managed = self.query_one(ManagedTree)
-        node = managed.cursor_node
-
-        # External root — apply the whole directory
-        if node and isinstance(node.data, ExternalRoot):
-            ext = node.data
-            target = str(Path.home() / ext.target_path)
-            cmd = self._chezmoi_cmd("apply", "--force", target)
-
-            def on_ext_confirm(confirmed: bool | None) -> None:
-                if confirmed:
-                    self._run_and_refresh(chezmoi.apply(target))
-
-            self.push_screen(ConfirmScreen(f"Apply external ({ext.diff_count} outdated)", cmd), on_ext_confirm)
-            return
-
-        entry = self._get_managed_selected_entry()
-        if entry is None:
-            self.notify("Select a managed file first", severity="warning")
-            return
-        target = str(entry.target_absolute)
-        cmd = self._chezmoi_cmd("apply", "--force", target)
-
-        def on_confirm(confirmed: bool | None) -> None:
-            if confirmed:
-                self._run_and_refresh(chezmoi.apply(target))
-
-        self.push_screen(ConfirmScreen("Apply file", cmd), on_confirm)
-
-    def action_managed_edit(self) -> None:
-        managed = self.query_one(ManagedTree)
-        node = managed.cursor_node
-        if node and isinstance(node.data, Path):
-            self._run_edit_path(node.data)
-            return
-        entry = self._get_managed_selected_entry()
-        if entry is None:
-            self.notify("Select a managed file first", severity="warning")
-            return
-        self._run_edit_path(entry.source_absolute)
-
-    def action_managed_edit_local(self) -> None:
-        entry = self._get_managed_selected_entry()
-        if entry is None:
-            self.notify("Select a managed file first", severity="warning")
-            return
-        self._run_edit_path(entry.target_absolute)
 
     def action_managed_diff(self) -> None:
         entry = self._resolve_entry()
@@ -620,47 +516,17 @@ class CheznavApp(App):
         with self.suspend():
             subprocess.run([*chezmoi.command_prefix(), "diff", str(entry.target_absolute)], check=False, env=env)
 
-    async def action_home_re_add(self) -> None:
-        path = self._get_home_selected_path()
-        if path is None:
-            self.notify("Select a managed file first", severity="warning")
-            return
-        target = str(path)
-        cmd = self._chezmoi_cmd("re-add", target)
-
-        def on_confirm(confirmed: bool | None) -> None:
-            if confirmed:
-                self._run_and_refresh(chezmoi.re_add(target))
-
-        self.push_screen(ConfirmScreen("Re-add file", cmd), on_confirm)
-
-    def action_home_edit_source(self) -> None:
-        path = self._get_home_selected_path()
-        if path is None:
-            return
-        entry = self.query_one(HomeTree).managed_entries.get(path)
-        if entry is None:
-            self.notify("Not a managed file", severity="warning")
-            return
-        self._run_edit_path(entry.source_absolute)
-
-    def action_home_edit_local(self) -> None:
-        path = self._get_home_selected_path()
-        if path is None:
-            return
-        self._run_edit_path(path)
-
     async def action_managed_forget(self) -> None:
         entry = self._resolve_entry()
         if entry is None:
             self.notify("Select a managed file first", severity="warning")
             return
         target = str(entry.target_absolute)
-        cmd = self._chezmoi_cmd("forget", target)
+        cmd = chezmoi.cmd_str("forget", target)
 
         def on_confirm(confirmed: bool | None) -> None:
             if confirmed:
-                self._run_and_refresh(chezmoi.forget(target))
+                self.run_and_refresh(chezmoi.forget(target))
 
         self.push_screen(ConfirmScreen("Forget file", cmd), on_confirm)
 
@@ -670,11 +536,11 @@ class CheznavApp(App):
             self.notify("Select a managed file first", severity="warning")
             return
         target = str(entry.target_absolute)
-        cmd = self._chezmoi_cmd("destroy", "--force", target)
+        cmd = chezmoi.cmd_str("destroy", "--force", target)
 
         def on_confirm(confirmed: bool | None) -> None:
             if confirmed:
-                self._run_and_refresh(chezmoi.destroy(target))
+                self.run_and_refresh(chezmoi.destroy(target))
 
         self.push_screen(ConfirmScreen("⚠ Destroy (deletes source AND target)", cmd), on_confirm)
 
@@ -750,11 +616,11 @@ class CheznavApp(App):
             if not changes:
                 return
             modifier = ",".join(f"+{attr}" if enabled else f"no{attr}" for attr, enabled in changes.items())
-            cmd = self._chezmoi_cmd("chattr", modifier, target)
+            cmd = chezmoi.cmd_str("chattr", modifier, target)
 
             def on_confirm(confirmed: bool | None) -> None:
                 if confirmed:
-                    self._run_and_refresh(chezmoi.chattr(target, changes))
+                    self.run_and_refresh(chezmoi.chattr(target, changes))
 
             self.push_screen(ConfirmScreen("Change attributes", cmd), on_confirm)
 
@@ -762,16 +628,6 @@ class CheznavApp(App):
             ChattrScreen(title, current, is_script=is_script),
             on_chattr,
         )
-
-    def action_home_toggle(self) -> None:
-        home = self.query_one(HomeTree)
-        if home.cursor_node:
-            home.cursor_node.toggle()
-
-    def action_managed_toggle(self) -> None:
-        managed = self.query_one(ManagedTree)
-        if managed.cursor_node:
-            managed.cursor_node.toggle()
 
     @work
     async def _run_ignore_and_refresh(self, pattern: str) -> None:
@@ -785,7 +641,7 @@ class CheznavApp(App):
 
     # --- Workers ---
 
-    def _run_edit_path(self, path: Path) -> None:
+    def run_edit_path(self, path: Path) -> None:
         """Suspend the TUI and open a file in $EDITOR (defaults to vi)."""
         editor = os.environ.get("EDITOR", "vi")
         try:
@@ -796,7 +652,7 @@ class CheznavApp(App):
             self.notify(f"Editor not found: {editor}", severity="error")
 
     @work
-    async def _run_and_refresh(self, coro: Awaitable[tuple[str, str, int]]) -> None:
+    async def run_and_refresh(self, coro: Awaitable[tuple[str, str, int]]) -> None:
         try:
             stdout, stderr, rc = await coro
         except Exception as exc:
