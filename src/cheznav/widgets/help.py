@@ -11,6 +11,7 @@ HELP_TEXT = """\
   [b]Enter[/b]      Open actions menu for selected item
   [b]:[/b]          Open command palette (global actions)
   [b]v[/b]          Quick view file content
+  [b]R[/b]          Refresh after changes made outside cheznav
 
 [b]Navigation[/b]
   [b]Tab / ← →[/b]  Switch pane

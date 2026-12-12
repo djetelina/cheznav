@@ -72,6 +72,7 @@ cheznav info       # print cheznav/chezmoi versions and config status, then exit
 | `x` | Forget | Forget | |
 | `r` | | | Accept right (use chezmoi) |
 | `v` | View file | View file | |
+| `R` | Refresh | Refresh | |
 
 </details>
 
