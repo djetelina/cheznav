@@ -108,6 +108,7 @@ class CommandPalette(_MenuScreen):
     @staticmethod
     def _make_commands() -> list[ActionItem]:
         return [
+            ActionItem("Refresh", "cmd_refresh"),
             ActionItem("Update (pull + apply)", "cmd_update"),
             ActionItem("View template data", "cmd_data"),
             ActionItem("Dump config", "cmd_dump_config"),

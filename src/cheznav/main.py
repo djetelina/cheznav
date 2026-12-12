@@ -67,6 +67,7 @@ class CheznavApp(App):
         Binding("d", "shortcut_d", "", show=False),
         Binding("i", "shortcut_i", "", show=False),
         Binding("x", "shortcut_x", "", show=False),
+        Binding("R", "cmd_refresh", "", show=False),
         # Global
         Binding("question_mark", "help", "Help"),
         Binding("q", "quit", "Quit"),
@@ -336,6 +337,11 @@ class CheznavApp(App):
         else:
             self.notify("Update complete", severity="information")
             await self._refresh_managed()
+
+    async def action_cmd_refresh(self) -> None:
+        """Re-read chezmoi state, picking up changes made outside cheznav."""
+        await self._refresh_managed()
+        self.notify("Refreshed")
 
     async def action_cmd_init(self) -> None:
         self.notify("Running chezmoi init...")
