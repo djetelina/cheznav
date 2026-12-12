@@ -343,6 +343,10 @@ class CheznavApp(App):
         await self._refresh_managed()
         self.notify("Refreshed")
 
+    def action_cmd_diff_all(self) -> None:
+        """Show `chezmoi diff` for every drifted file at once, leaving out externals."""
+        self._show_chezmoi_diff("--exclude=externals")
+
     async def action_cmd_init(self) -> None:
         self.notify("Running chezmoi init...")
         _, stderr, rc = await chezmoi.init()
@@ -514,11 +518,8 @@ class CheznavApp(App):
 
     # --- Managed pane actions ---
 
-    def action_managed_diff(self) -> None:
-        entry = self._resolve_entry()
-        if entry is None:
-            self.notify("Select a managed file first", severity="warning")
-            return
+    def _show_chezmoi_diff(self, *args: str) -> None:
+        """Run `chezmoi diff [args...]` in a pager, suspending the TUI meanwhile."""
         # chezmoi pages diff output via its configured pager, falling back to $PAGER.
         # When neither is set it dumps to stdout and exits instantly, so the suspended
         # TUI immediately repaints over it (a flicker, no visible diff). Provide a
@@ -528,7 +529,14 @@ class CheznavApp(App):
         env = os.environ.copy()
         env.setdefault("PAGER", "less -R" if shutil.which("less") else "more")
         with self.suspend():
-            subprocess.run([*chezmoi.command_prefix(), "diff", str(entry.target_absolute)], check=False, env=env)
+            subprocess.run([*chezmoi.command_prefix(), "diff", *args], check=False, env=env)
+
+    def action_managed_diff(self) -> None:
+        entry = self._resolve_entry()
+        if entry is None:
+            self.notify("Select a managed file first", severity="warning")
+            return
+        self._show_chezmoi_diff(str(entry.target_absolute))
 
     async def action_managed_forget(self) -> None:
         entry = self._resolve_entry()
