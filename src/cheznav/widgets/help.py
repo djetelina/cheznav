@@ -18,8 +18,15 @@ HELP_TEXT = """\
   [b]Space[/b]        Expand/collapse directory
   [b]↑ ↓ / j k[/b]  Navigate tree
 
-[b]Diff[/b]
+[b]File shortcuts[/b]
+  [b]a[/b]          Re-add (local) / apply (managed)
+  [b]e[/b]          Edit local file / chezmoi source
   [b]d[/b]          Show diff for selected file in your pager
+
+[b]Affects the whole repository[/b]
+  [b]i[/b]          Ignore: adds to .chezmoiignore
+  [b]x[/b]          Forget: stop managing; removes the
+              file from the chezmoi source
 
 [b]Global[/b]
   [b]?[/b]          This help screen
