@@ -45,6 +45,8 @@ async def test_add_flags_default_no_flags():
         assert isinstance(flags, dict)
         # No flags selected by default
         assert not any(flags.values())
+        # New is a no-op for paths picked from the tree, so it isn't offered
+        assert "new" not in flags
 
 
 async def test_add_flags_dir_has_recursive():
@@ -58,6 +60,20 @@ async def test_add_flags_dir_has_recursive():
         flags = results[0]
         assert flags["recursive"] is True
         assert "exact" in flags
+
+
+async def test_add_flags_dir_offers_file_flags_too():
+    app = ConfirmApp()
+    async with app.run_test() as pilot:
+        results = []
+        app.push_screen(AddFlagsScreen("Add dir", is_dir=True), results.append)
+        await pilot.pause()
+        await pilot.press("enter")
+        await pilot.pause()
+        flags = set(results[0])
+        assert {"encrypt", "template", "autotemplate", "create"} <= flags
+        # follow is file-only (errors with recursive); new is a no-op for existing paths
+        assert not {"follow", "new"} & flags
 
 
 async def test_add_flags_cancel():

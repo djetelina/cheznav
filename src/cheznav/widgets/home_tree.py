@@ -45,8 +45,7 @@ class HomeTree(DirectoryTree):
             if flags is None:
                 return
             target = str(path)
-            flag_parts = [f"--{k}" for k, v in flags.items() if v]
-            cmd = chezmoi.cmd_str("add", *flag_parts, target)
+            cmd = chezmoi.cmd_str("add", *chezmoi.add_flag_args(**flags), target)
 
             def on_confirm(confirmed: bool | None) -> None:
                 if confirmed:

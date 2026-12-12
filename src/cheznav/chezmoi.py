@@ -151,12 +151,21 @@ async def cat(target: str) -> str:
     return _check(stdout, stderr, rc, "cat")
 
 
-async def add(target: str, **flags: bool) -> tuple[str, str, int]:
-    args = ["add", target]
+def add_flag_args(**flags: bool) -> list[str]:
+    """Translate add flags to CLI args. `recursive` defaults to true in chezmoi, so
+    turning it off must be explicit (`--recursive=false`); other flags default to off."""
+    args = []
     for flag, enabled in flags.items():
-        if enabled:
+        if flag == "recursive":
+            if not enabled:
+                args.append("--recursive=false")
+        elif enabled:
             args.append(f"--{flag}")
-    return await _run(args)
+    return args
+
+
+async def add(target: str, **flags: bool) -> tuple[str, str, int]:
+    return await _run(["add", *add_flag_args(**flags), target])
 
 
 async def chattr(target: str, changes: dict[str, bool]) -> tuple[str, str, int]:

@@ -188,3 +188,14 @@ class TestCmdStr:
     def test_cmd_str_includes_config_flag(self):
         with patch.object(chezmoi, "command_prefix", return_value=["chezmoi", "--config", "/tmp/cfg.toml"]):
             assert cmd_str("apply") == "chezmoi --config /tmp/cfg.toml apply"
+
+
+class TestAddFlagArgs:
+    def test_enabled_flags_become_args(self):
+        assert chezmoi.add_flag_args(encrypt=True, template=False, exact=True) == ["--encrypt", "--exact"]
+
+    def test_recursive_on_is_chezmoi_default(self):
+        assert chezmoi.add_flag_args(recursive=True) == []
+
+    def test_recursive_off_is_explicit(self):
+        assert chezmoi.add_flag_args(recursive=False) == ["--recursive=false"]

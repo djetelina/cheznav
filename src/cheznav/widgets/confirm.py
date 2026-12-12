@@ -66,9 +66,15 @@ class AddFlagsScreen(ModalScreen[dict[str, bool] | None]):
 
     def compose(self) -> ComposeResult:
         if self._is_dir:
+            # Follow is file-only: chezmoi rejects it together with Recursive, and
+            # without Recursive it adds just the (symlinked) directory itself.
             selections = [
                 Selection("Recursive", "recursive", True),
                 Selection("Exact", "exact", False),
+                Selection("Autotemplate", "autotemplate", False),
+                Selection("Create", "create", False),
+                Selection("Encrypt", "encrypt", False),
+                Selection("Template", "template", False),
             ]
         else:
             selections = [
@@ -76,7 +82,6 @@ class AddFlagsScreen(ModalScreen[dict[str, bool] | None]):
                 Selection("Create", "create", False),
                 Selection("Encrypt", "encrypt", False),
                 Selection("Follow", "follow", False),
-                Selection("New", "new", False),
                 Selection("Template", "template", False),
             ]
         self._flag_values = [s.value for s in selections]
@@ -85,6 +90,92 @@ class AddFlagsScreen(ModalScreen[dict[str, bool] | None]):
             yield Label(self._title, id="flags-title")
             yield _ConfirmableSelectionList(*selections, id="flags-list")
             yield Label("[b]Space[/] toggle    [b]Enter[/] confirm    [b]Esc[/] cancel", id="flags-hint")
+
+    def action_confirm_parent(self) -> None:
+        self.screen.action_confirm()
+
+
+class AddFlagsScreen(ModalScreen[dict[str, bool] | None]):
+    """Flag picker for chezmoi add, using SelectionList."""
+
+    DEFAULT_CSS = """
+    AddFlagsScreen {
+        align: center middle;
+        background: $background 80%;
+    }
+
+    #flags-dialog {
+        padding: 1 2;
+        width: 50;
+        height: auto;
+        border-left: vkey $accent;
+        background: $surface;
+    }
+
+    #flags-title {
+        text-style: bold;
+        margin-bottom: 1;
+    }
+
+    #flags-list {
+        height: auto;
+        max-height: 10;
+        background: $surface;
+        border: none;
+        margin-bottom: 1;
+    }
+
+    #flags-hint {
+        color: $text-muted;
+    }
+    """
+
+    BINDINGS: ClassVar[list[BindingType]] = [
+        ("enter", "confirm", "Confirm"),
+        ("escape", "cancel", "Cancel"),
+    ]
+
+    def __init__(self, title: str, is_dir: bool = False, **kwargs) -> None:
+        super().__init__(**kwargs)
+        self._title = title
+        self._is_dir = is_dir
+        self._flag_values: list[str] = []
+
+    def compose(self) -> ComposeResult:
+        if self._is_dir:
+            # Follow is file-only: chezmoi rejects it together with Recursive, and
+            # without Recursive it adds just the (symlinked) directory itself.
+            selections = [
+                Selection("Recursive", "recursive", True),
+                Selection("Exact", "exact", False),
+                Selection("Autotemplate", "autotemplate", False),
+                Selection("Create", "create", False),
+                Selection("Encrypt", "encrypt", False),
+                Selection("Template", "template", False),
+            ]
+        else:
+            selections = [
+                Selection("Autotemplate", "autotemplate", False),
+                Selection("Create", "create", False),
+                Selection("Encrypt", "encrypt", False),
+                Selection("Follow", "follow", False),
+                Selection("Template", "template", False),
+            ]
+        self._flag_values = [s.value for s in selections]
+
+        with Static(id="flags-dialog"):
+            yield Label(self._title, id="flags-title")
+            yield _ConfirmableSelectionList(*selections, id="flags-list")
+            yield Label("[b]Space[/] toggle    [b]Enter[/] confirm    [b]Esc[/] cancel", id="flags-hint")
+
+    def on_selection_list_selection_toggled(self, event: SelectionList.SelectionToggled) -> None:
+        """Keep Follow and Recursive mutually exclusive for directories."""
+        if not self._is_dir:
+            return
+        exclusive = {"follow": "recursive", "recursive": "follow"}
+        toggled = event.selection.value
+        if toggled in exclusive and toggled in event.selection_list.selected:
+            event.selection_list.deselect(exclusive[toggled])
 
     def action_confirm(self) -> None:
         selected = set(self.query_one(SelectionList).selected)
