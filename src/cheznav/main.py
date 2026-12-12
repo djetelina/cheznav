@@ -3,6 +3,7 @@ import asyncio
 import json
 import logging
 import os
+import shlex
 import shutil
 import subprocess
 from collections.abc import Awaitable
@@ -454,17 +455,24 @@ class CheznavApp(App):
         elif self._managed_focused():
             await self._view_managed_file()
 
+    @staticmethod
+    def _pager_argv() -> list[str]:
+        """Parse $PAGER (default 'less') into argv without involving a shell."""
+        return shlex.split(os.environ.get("PAGER") or "less")
+
     def show_file(self, path: Path) -> None:
         """Open a file in $PAGER (falls back to 'less')."""
-        pager = os.environ.get("PAGER", "less")
+        arg = str(path)
+        if arg.startswith("-"):
+            # Keep a relative name like "-x" from being parsed as a pager option.
+            arg = f"./{arg}"
         with self.suspend():
-            subprocess.run(f"{pager} {path}", shell=True, check=False)
+            subprocess.run([*self._pager_argv(), arg], check=False)
 
     def show_content(self, content: str) -> None:
         """Pipe content into $PAGER (falls back to 'less')."""
-        pager = os.environ.get("PAGER", "less")
         with self.suspend():
-            proc = subprocess.Popen(pager, shell=True, stdin=subprocess.PIPE)
+            proc = subprocess.Popen(self._pager_argv(), stdin=subprocess.PIPE)
             proc.communicate(input=content.encode())
 
     async def _view_home_file(self) -> None:
