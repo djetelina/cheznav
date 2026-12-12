@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - New `cheznav info` subcommand for quickly diagnosing your setup. It prints the cheznav and chezmoi versions, whether chezmoi is installed, the detected chezmoi config file, and whether a source directory is initialized. It runs non-interactively (never launches the TUI), which also gives packagers a real command to smoke-test the install against.
 - Refresh on demand: press `R` (or pick "Refresh" in the `:` command palette) to re-read chezmoi state after changing files outside cheznav, such as `chezmoi apply` in another terminal or a `git checkout` in the source directory (#12)
 - New "Diff all" command in the `:` palette shows the full `chezmoi diff` for every drifted file in your pager, instead of one file at a time (#15). Externals are left out, since they are managed separately
+- Adding a directory now offers the file options too (Encrypt, Template, Autotemplate, Create), so `chezmoi add --encrypt --recursive <dir>` is possible from the TUI. The unused "New" option was removed from the add dialog (#10)
 
 ### Changed
 
