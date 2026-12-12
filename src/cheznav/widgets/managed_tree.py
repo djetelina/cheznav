@@ -70,7 +70,7 @@ class ManagedTree(Tree):
             if confirmed:
                 self.app.run_and_refresh(chezmoi.apply(target))
 
-        self.app.push_screen(ConfirmScreen("Apply file", cmd), on_confirm)
+        self.app.push_screen(ConfirmScreen("Apply file from source directory", cmd), on_confirm)
 
     def action_managed_edit(self) -> None:
         node = self.cursor_node
