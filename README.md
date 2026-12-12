@@ -20,7 +20,7 @@ Cross-tree highlighting keeps selection in sync between panes.
 
 </div>
 
-Add, apply, diff, edit, forget, destroy, chattr, ignore — through context menus or direct keyboard shortcuts. Side-by-side diffs with accept left/right.
+Add, apply, diff, edit, forget, destroy, chattr, ignore — through context menus or direct keyboard shortcuts. Diffs open in your pager via `chezmoi diff`, for one file or all at once.
 
 Supports encrypted files, templates, executables, symlinks, directories, externals, chezmoi config files, run scripts, and dry-run mode.
 
@@ -63,16 +63,15 @@ cheznav info       # print cheznav/chezmoi versions and config status, then exit
 
 ### Direct shortcuts (no menu needed)
 
-| Key | Local pane | Managed pane | Diff view |
-|-----|-----------|--------------|-----------|
-| `a` | Add / Re-add | Apply | Accept left (keep disk) |
-| `e` | Edit local | Edit source | |
-| `d` | View diff | View diff | |
-| `i` | Ignore | Ignore | |
-| `x` | Forget | Forget | |
-| `r` | | | Accept right (use chezmoi) |
-| `v` | View file | View file | |
-| `R` | Refresh | Refresh | |
+| Key | Local pane | Managed pane |
+|-----|-----------|--------------|
+| `a` | Add / Re-add | Apply |
+| `e` | Edit local | Edit source |
+| `d` | View diff | View diff |
+| `i` | Ignore | Ignore |
+| `x` | Forget | Forget |
+| `v` | View file | View file |
+| `R` | Refresh | Refresh |
 
 </details>
 
