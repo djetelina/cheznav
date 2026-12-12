@@ -12,12 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - New `cheznav info` subcommand for quickly diagnosing your setup. It prints the cheznav and chezmoi versions, whether chezmoi is installed, the detected chezmoi config file, and whether a source directory is initialized. It runs non-interactively (never launches the TUI), which also gives packagers a real command to smoke-test the install against.
-
 - Refresh on demand: press `R` (or pick "Refresh" in the `:` command palette) to re-read chezmoi state after changing files outside cheznav, such as `chezmoi apply` in another terminal or a `git checkout` in the source directory (#12)
 
 ### Changed
 
 - The managed-pane apply confirmation is now titled "Apply file from source directory" so it is clear the file is written from the chezmoi source to your home directory (#11)
+- The in-app help screen (`?`) now lists the `a`, `e`, `i` and `x` shortcuts, with `i` (ignore) and `x` (forget) grouped under "Affects the whole repository" since they change the ignore list and the managed set rather than a single file (#13)
 
 ### Security
 
